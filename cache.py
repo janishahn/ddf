@@ -1,11 +1,13 @@
 import json
 from pathlib import Path
 from typing import Optional, Dict, Any
+from pydantic import ValidationError
+
 from models import CacheData, Album
 
 
 class CacheManager:
-    """Manages disk and in-memory caching for albums, buckets, and track lengths"""
+    """Manages disk and in-memory caching for albums and buckets"""
 
     def __init__(self, cache_dir: str = "cache"):
         self.cache_dir = Path(cache_dir)
@@ -17,7 +19,6 @@ class CacheManager:
         # File paths
         self.albums_file = self.cache_dir / "albums.json"
         self.buckets_file = self.cache_dir / "buckets.json"
-        self.lengths_file = self.cache_dir / "lengths.json"
         self.catalog_meta_file = self.cache_dir / "catalog_meta.json"
         self.analytics_file = self.cache_dir / "analytics.json"
 
@@ -33,17 +34,16 @@ class CacheManager:
         if self.albums_file.exists():
             with open(self.albums_file, "r") as f:
                 albums_data = json.load(f)
+            try:
                 self._cache_data.albums = [Album(**album) for album in albums_data]
+            except ValidationError:
+                # Written by an older catalog version; the next build replaces it
+                self._cache_data.albums = []
 
         # Load buckets
         if self.buckets_file.exists():
             with open(self.buckets_file, "r") as f:
                 self._cache_data.buckets = json.load(f)
-
-        # Load lengths
-        if self.lengths_file.exists():
-            with open(self.lengths_file, "r") as f:
-                self._cache_data.lengths = json.load(f)
 
         return self._cache_data
 
@@ -60,10 +60,6 @@ class CacheManager:
         # Save buckets
         with open(self.buckets_file, "w") as f:
             json.dump(self._cache_data.buckets, f)
-
-        # Save lengths
-        with open(self.lengths_file, "w") as f:
-            json.dump(self._cache_data.lengths, f)
 
     def get_albums(self) -> list[Album]:
         """Get all albums from cache"""
@@ -90,17 +86,6 @@ class CacheManager:
         """Set buckets in cache"""
         cache = self.load_cache()
         cache.buckets = buckets
-        self.save_cache()
-
-    def get_runtime(self, collection_id: int) -> Optional[int]:
-        """Get runtime for an album from cache"""
-        cache = self.load_cache()
-        return cache.lengths.get(str(collection_id))
-
-    def set_runtime(self, collection_id: int, runtime_millis: int):
-        """Set runtime for an album in cache"""
-        cache = self.load_cache()
-        cache.lengths[str(collection_id)] = runtime_millis
         self.save_cache()
 
     def get_catalog_meta(self) -> Optional[Dict[str, Any]]:

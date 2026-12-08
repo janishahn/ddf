@@ -1,9 +1,7 @@
 from fastapi import FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
 import asyncio
-import json
 import logging
 import random
 from pathlib import Path
@@ -30,21 +28,21 @@ analytics_tracker = AnalyticsTracker(cache_manager)
 random_bags: dict[str, list[int]] = {}
 random_bag_sources: dict[str, tuple[int, ...]] = {}
 refresh_task: asyncio.Task | None = None
-startup_task: asyncio.Task | None = None
+refresh_loop_task: asyncio.Task | None = None
+REFRESH_INTERVAL_SECONDS = 6 * 60 * 60
 
 
 @app.on_event("startup")
 async def startup_event():
-    """Initialize the catalog on startup"""
-    global startup_task
+    """Build the catalog now, then keep it current (a build is a no-op until the date changes)"""
+    global refresh_loop_task
 
-    async def _build_on_startup() -> None:
-        try:
+    async def _refresh_forever() -> None:
+        while True:
             await catalog_builder.build_catalog(force_refresh=False)
-        except (json.JSONDecodeError, OSError, ValidationError):
-            logger.exception("Catalog build failed on startup")
+            await asyncio.sleep(REFRESH_INTERVAL_SECONDS)
 
-    startup_task = asyncio.create_task(_build_on_startup())
+    refresh_loop_task = asyncio.create_task(_refresh_forever())
 
 
 @app.on_event("shutdown")
@@ -158,18 +156,12 @@ async def api_random_album(
 
 
 async def get_random_album_from_bucket(age: str) -> Optional[Album]:
-    """Get a random album from the specified age bucket"""
-    albums = cache_manager.get_albums()
-    if not albums or len(albums) < 4:
-        await catalog_builder.build_catalog(force_refresh=True)
+    """Get a random album from the specified bucket, without repeats until the bag empties"""
+    if not cache_manager.get_albums():
+        # First run: wait for the build already in progress
+        await catalog_builder.build_catalog(force_refresh=False)
 
-    buckets = catalog_builder.get_buckets()
-    if not buckets or not buckets.get(age):
-        await catalog_builder.build_catalog(force_refresh=True)
-        buckets = catalog_builder.get_buckets()
-
-    collection_ids = buckets.get(age, [])
-
+    collection_ids = catalog_builder.get_buckets().get(age, [])
     if not collection_ids:
         return None
 

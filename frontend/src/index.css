@@ -1,288 +1,1340 @@
-@import "tailwindcss";
-
-:root {
-  --background: 34 45% 94%;
-  --foreground: 20 22% 14%;
-  --card: 36 45% 98%;
-  --card-foreground: 22 18% 16%;
-  --muted: 30 24% 89%;
-  --muted-foreground: 22 12% 40%;
-  --primary: 196 58% 28%;
-  --primary-foreground: 40 40% 96%;
-  --secondary: 32 32% 86%;
-  --secondary-foreground: 20 22% 14%;
-  --accent: 14 52% 84%;
-  --accent-foreground: 20 22% 14%;
-  --destructive: 8 70% 46%;
-  --destructive-foreground: 0 0% 100%;
-  --border: 28 24% 78%;
-  --ring: 196 58% 28%;
-  --radius: 16px;
-  --radius-inset: calc(var(--radius) - 6px);
-  --radius-tight: calc(var(--radius) - 10px);
-  --font-body: "Lexend", "Segoe UI", sans-serif;
-  --font-display: "Fraunces", "Times New Roman", serif;
+html,
+body {
+  margin: 0;
+  background-color: #e6e2d9;
 }
 
-@layer base {
-  * {
-    border-color: hsl(var(--border));
-  }
+.kassette {
+  --k-surface: #e4dfd5;
+  --k-fill: #d6d0c4;
+  --k-fill-hover: #ccc5b8;
+  --k-ink: #232526;
+  --k-ink-soft: #6c685f;
+  --k-red: #bb382d;
+  --k-red-hover: #c4433a;
+  --k-red-down: #a83026;
+  --k-on-red: #fffaf2;
+  --k-shadow: 30, 25, 18;
+  --k-top: calc(env(safe-area-inset-top, 0px) + 20px);
 
-  body {
-    color: hsl(var(--foreground));
-    background-color: hsl(var(--background));
-    background-image:
-      radial-gradient(circle at 20% 10%, hsl(20 65% 88% / 0.75), transparent 50%),
-      radial-gradient(circle at 80% 0%, hsl(190 55% 86% / 0.7), transparent 50%),
-      radial-gradient(circle at 20% 90%, hsl(34 60% 92% / 0.7), transparent 55%),
-      linear-gradient(155deg, hsl(36 50% 96%), hsl(28 45% 92%));
-    min-height: 100vh;
-    font-family: var(--font-body);
-    -webkit-font-smoothing: antialiased;
-  }
-
-  body::before {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background-image:
-      linear-gradient(120deg, transparent 0%, hsl(196 40% 24% / 0.08) 45%, transparent 70%),
-      radial-gradient(circle at 80% 30%, hsl(196 50% 24% / 0.12), transparent 45%);
-    opacity: 0.6;
-    z-index: 0;
-  }
-
-  body::after {
-    content: "";
-    position: fixed;
-    inset: 0;
-    pointer-events: none;
-    background-image: url("data:image/svg+xml,%3Csvg width='160' height='160' viewBox='0 0 160 160' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='0.25'/%3E%3C/svg%3E");
-    opacity: 0.04;
-    mix-blend-mode: multiply;
-    z-index: 0;
-  }
-
-  button,
-  [role="button"] {
-    cursor: pointer;
-  }
-}
-
-.app-shell {
   position: relative;
-  z-index: 1;
-}
-
-.viewer-card {
-  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 100dvh;
   overflow: hidden;
+  padding-top: var(--k-top);
+  /* Table: one key light from the top left, a faint baked grain */
+  background-color: var(--k-surface);
+  background-image:
+    var(--k-noise, none),
+    radial-gradient(85% 70% at 22% 8%, rgba(255, 255, 255, 0.5), transparent 65%),
+    radial-gradient(120% 100% at 60% 55%, transparent 55%, rgba(var(--k-shadow), 0.1));
+  color: var(--k-ink);
+  font-family: "Barlow", system-ui, sans-serif;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.kassette *,
+.kassette *::before,
+.kassette *::after {
+  box-sizing: border-box;
+}
+
+.kassette__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ───── Stage. One length, --u, is a millimetre of the real object. ───── */
+
+.kassette__stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  container: kassette-stage / size;
+  display: grid;
+  place-items: center;
+  padding: 4px 4px 12px;
+}
+
+/*
+ * One camera for the whole table: it looks straight down from --cam-h mm above a point up and to the left of the
+ * slot (--cam-x, --cam-y, in mm of the slot). Faces lying flat stay square to the screen; every box shows its left
+ * and top walls, more of them the further it lies from that point. Objects give their place (--ox, --oy) and
+ * thickness (--d) so their walls and contact shadows follow from the same camera.
+ *
+ * Phone: the case is the hero, lying on the tape, which sticks out on the right.
+ */
+.kassette__slot {
+  --u: min(100cqw / 88.8, 100cqh / 114, 6.4px);
+  --cam-x: -95;
+  --cam-y: -86;
+  --cam-h: 500;
+  position: relative;
   isolation: isolate;
-  background-image:
-    linear-gradient(145deg, hsl(36 48% 98%), hsl(32 40% 92%));
-  box-shadow:
-    0 24px 60px -42px hsl(200 40% 20% / 0.6),
-    0 12px 32px -24px hsl(24 30% 20% / 0.4);
+  display: grid;
+  width: calc(var(--u) * 88.8);
+  height: calc(var(--u) * 114);
 }
 
-.viewer-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image:
-    radial-gradient(circle at 20% 20%, hsl(188 48% 88% / 0.4), transparent 40%),
-    radial-gradient(circle at 90% 80%, hsl(18 68% 86% / 0.4), transparent 45%);
-  opacity: 0.6;
-  z-index: 0;
-}
-
-.viewer-card > * {
+.kassette__unit {
+  grid-area: 1 / 1;
   position: relative;
+}
+
+.kassette__unit[data-role="current"] {
   z-index: 1;
 }
 
-.cover-frame {
-  border-radius: calc(var(--radius) + 6px);
-  box-shadow:
-    0 18px 40px -24px hsl(20 30% 20% / 0.6),
-    0 8px 18px -14px hsl(196 40% 28% / 0.35);
-}
-
-.headline {
-  font-family: var(--font-display);
-}
-
-.text-balance {
-  text-wrap: balance;
-}
-
-@keyframes album-in {
-  from {
-    opacity: 0;
-    transform: translateY(10px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.album-enter {
-  animation: album-in 320ms ease-out;
-}
-
-@keyframes cover-sheen {
-  0% {
-    transform: translateX(-120%) skewX(-12deg);
-    opacity: 0;
-  }
-  25%,
-  75% {
-    opacity: 0.15;
-  }
-  100% {
-    transform: translateX(120%) skewX(-12deg);
-    opacity: 0;
-  }
-}
-
-@keyframes float-in {
-  from {
-    opacity: 0;
-    transform: translateY(14px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes reroll-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-  }
-  50% {
-    transform: scale(1.015);
-  }
-}
-
-.float-in {
-  animation: float-in 420ms ease both;
-}
-
-.stagger-1 {
-  animation-delay: 90ms;
-}
-
-.stagger-2 {
-  animation-delay: 180ms;
-}
-
-.stagger-3 {
-  animation-delay: 260ms;
-}
-
-.cover-sheen {
-  position: relative;
-  overflow: hidden;
-}
-
-.cover-sheen::after {
-  content: "";
-  position: absolute;
-  inset: -20% 0;
-  background: linear-gradient(
-    110deg,
-    transparent 0%,
-    hsl(40 40% 98% / 0.65) 45%,
-    transparent 70%
-  );
-  opacity: 0;
+.kassette__unit[data-role="leaving"] {
+  z-index: 0;
   pointer-events: none;
 }
 
-.cover-sheen.is-active::after {
-  animation: cover-sheen 1.2s ease-out;
+/*
+ * Each object (case, tape) is a wrapper that travels across the table, carrying its own contact shadows. The case
+ * is always painted over the tape. All motion is transform/opacity (see Unit).
+ */
+.kassette__obj {
+  position: absolute;
+  top: calc(var(--u) * var(--oy));
+  left: calc(var(--u) * var(--ox));
+  width: calc(var(--u) * var(--w));
+  height: calc(var(--u) * var(--h));
 }
 
-.rerolling {
-  animation: reroll-pulse 420ms ease-in-out;
+.kassette__obj--case {
+  --ox: 3.5;
+  --oy: 3;
+  --w: 69;
+  --h: 110;
+  --d: 17;
+  z-index: 1;
 }
 
-@keyframes shimmer {
-  0% {
-    background-position: -200% 0;
+.kassette__obj--tape {
+  --ox: 22.2;
+  --oy: 6.6;
+  --w: 63.8;
+  --h: 100.4;
+  --d: 12;
+  rotate: 3deg;
+}
+
+/* Wide: case and tape side by side, like the product photos. */
+@container kassette-stage (min-width: 680px) and (min-aspect-ratio: 1 / 1) {
+  .kassette__slot {
+    --u: min(100cqw / 148, 100cqh / 114, 6.8px);
+    width: calc(var(--u) * 148);
+    height: calc(var(--u) * 114);
   }
-  100% {
-    background-position: 200% 0;
+
+  .kassette__obj--case {
+    --ox: 7;
+  }
+
+  .kassette__obj--tape {
+    --ox: 82;
+    --oy: 7;
+    rotate: 1.5deg;
+  }
+
+  .kassette__cast {
+    display: none;
   }
 }
 
-.skeleton-shimmer {
-  background: linear-gradient(90deg, hsl(24 18% 88%), hsl(24 28% 94%), hsl(24 18% 88%));
-  background-size: 200% 100%;
-  animation: shimmer 1.2s ease-in-out infinite;
+/*
+ * Where the camera sees the object's base: its outline shrunk toward the camera point by the object's thickness
+ * (offset --bx/--by, size --bw/--bh, in mm of the object).
+ */
+.kassette__obj {
+  --bx: calc(var(--d) * (var(--cam-x) - var(--ox)) / (var(--cam-h) + var(--d)));
+  --by: calc(var(--d) * (var(--cam-y) - var(--oy)) / (var(--cam-h) + var(--d)));
+  --bw: calc(var(--w) * var(--cam-h) / (var(--cam-h) + var(--d)));
+  --bh: calc(var(--h) * var(--cam-h) / (var(--cam-h) + var(--d)));
 }
 
-@keyframes dropdown-in {
+.kassette__case,
+.kassette__tape {
+  position: absolute;
+  inset: 0;
+}
+
+/* The case is a real box, so it gets the camera as a perspective */
+.kassette__case {
+  perspective: calc(var(--u) * var(--cam-h));
+  perspective-origin: calc(var(--u) * (var(--cam-x) - var(--ox))) calc(var(--u) * (var(--cam-y) - var(--oy)));
+}
+
+/* ───── Contact shadows, baked into images in JS. Only their opacity/transform animate. ───── */
+
+/*
+ * Footprint (--fx/--fy/--fw/--fh) and blur room (--pad) in mm, matching FOOTPRINTS and SHADES in index.tsx. The wide
+ * penumbra is cast from the top face; the tight contact line sits where the base meets the table, which the camera
+ * sees shrunk toward the camera point by the object's thickness.
+ */
+.kassette__shade {
+  --fx: 0;
+  --fy: 0;
+  --fw: var(--w);
+  --fh: var(--h);
+  position: absolute;
+  top: calc(var(--u) * (var(--fy) - var(--pad)));
+  left: calc(var(--u) * (var(--fx) - var(--pad)));
+  width: calc(var(--u) * (var(--fw) + var(--pad) * 2));
+  height: calc(var(--u) * (var(--fh) + var(--pad) * 2));
+  background: center / 100% 100% no-repeat;
+}
+
+.kassette__shade--rest {
+  --pad: 5;
+  --fx: var(--bx);
+  --fy: var(--by);
+  --fw: var(--bw);
+  --fh: var(--bh);
+}
+
+.kassette__shade--wide {
+  --pad: 18;
+}
+
+.kassette__obj--tape .kassette__shade--rest {
+  background-image: var(--k-shade-tape-rest);
+}
+
+.kassette__obj--tape .kassette__shade--wide {
+  background-image: var(--k-shade-tape-wide);
+}
+
+.kassette__obj--case .kassette__shade--rest {
+  background-image: var(--k-shade-case-rest);
+}
+
+.kassette__obj--case .kassette__shade--wide {
+  background-image: var(--k-shade-case-wide);
+}
+
+/*
+ * Phone: the case rests on the tape along its right side. Its shadow falls onto the tape there, dark and tight at
+ * the edge where the two touch. Only as tall as the tape, fading out at its ends.
+ */
+.kassette__cast {
+  position: absolute;
+  top: calc(var(--u) * 4);
+  left: calc(var(--u) * 68.6);
+  width: calc(var(--u) * 7);
+  height: calc(var(--u) * 100);
+  background: linear-gradient(
+    90deg,
+    rgba(8, 6, 4, 0.72),
+    rgba(8, 6, 4, 0.4) calc(var(--u) * 1),
+    rgba(8, 6, 4, 0.14) calc(var(--u) * 3.6),
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(transparent, #000 calc(var(--u) * 5), #000 calc(100% - var(--u) * 5), transparent);
+  mask-image: linear-gradient(transparent, #000 calc(var(--u) * 5), #000 calc(100% - var(--u) * 5), transparent);
+}
+
+/* ───── Norelco case: a real box lying on the table ───── */
+
+.kassette__case {
+  --tray: rgba(206, 210, 212, 0.16);
+  --tray-deep: rgba(120, 124, 126, 0.3);
+  --tray-edge: rgba(255, 255, 255, 0.75);
+}
+
+/* The red tray of the early releases */
+.kassette__case[data-tray="red"] {
+  --tray: #b5332a;
+  --tray-deep: #8c241d;
+  --tray-edge: rgba(255, 196, 186, 0.55);
+}
+
+.kassette__box {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  transform: translateZ(0);
+}
+
+.kassette__box > * {
+  position: absolute;
+}
+
+/* The tray lies at the back, 16 mm down. It shows only through the clear margins, shifted by the depth. */
+.kassette__tray {
+  top: calc(var(--u) * 1);
+  left: calc(var(--u) * 1);
+  width: calc(var(--u) * 67);
+  height: calc(var(--u) * 108);
+  border-radius: calc(var(--u) * 1);
+  transform: translateZ(calc(var(--u) * -16));
+  background: var(--tray);
+  box-shadow:
+    inset 0 0 0 1px rgba(30, 28, 24, 0.28),
+    inset 0 0 0 2px var(--tray-edge),
+    inset 0 0 0 calc(var(--u) * 1.4) rgba(0, 0, 0, 0.05);
+}
+
+/* Ribs that stop the cassette sliding, along the opening side */
+.kassette__ribs {
+  position: absolute;
+  top: calc(var(--u) * 28);
+  right: calc(var(--u) * 2.2);
+  width: calc(var(--u) * 1.6);
+  height: calc(var(--u) * 52);
+  background: repeating-linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55) 0 calc(var(--u) * 0.35),
+    rgba(0, 0, 0, 0.18) calc(var(--u) * 0.35) calc(var(--u) * 0.6),
+    transparent calc(var(--u) * 0.6) calc(var(--u) * 1.6)
+  );
+}
+
+/* Inner walls of the case, seen from inside through the lid's right and bottom margins */
+.kassette__face--right {
+  top: calc(var(--u) * 1);
+  left: calc(var(--u) * 68);
+  width: calc(var(--u) * 16);
+  height: calc(var(--u) * 108);
+  transform-origin: left center;
+  transform: rotateY(90deg);
+  background: linear-gradient(90deg, var(--tray-edge) 0 4%, var(--tray) 12%, var(--tray-deep));
+}
+
+.kassette__face--bottom {
+  top: calc(var(--u) * 109);
+  left: calc(var(--u) * 1);
+  width: calc(var(--u) * 67);
+  height: calc(var(--u) * 16);
+  transform-origin: top center;
+  transform: rotateX(-90deg);
+  background: linear-gradient(180deg, var(--tray-edge) 0 4%, var(--tray) 12%, var(--tray-deep));
+}
+
+/* Top wall of the lid, facing the light. Its front edge is at the bottom of this face: through the clear plastic,
+   the J-card's top edge, then the tray's rim running back. */
+.kassette__face--top {
+  top: calc(var(--u) * -17);
+  left: 0;
+  width: calc(var(--u) * 69);
+  height: calc(var(--u) * 17);
+  transform-origin: bottom center;
+  transform: rotateX(90deg);
+  border-radius: calc(var(--u) * 1);
+  /* The J-card's top edge only spans the card (64 mm, inset 1.2 mm), not the whole wall */
+  background:
+    linear-gradient(
+        0deg,
+        transparent calc(var(--u) * 1),
+        #18191b calc(var(--u) * 1) calc(var(--u) * 1.4),
+        transparent calc(var(--u) * 1.4)
+      )
+      calc(var(--u) * 1.2) 0 / calc(var(--u) * 64) 100% no-repeat,
+    linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.85) 0 calc(var(--u) * 0.3),
+    rgba(255, 255, 255, 0.22) calc(var(--u) * 0.3) calc(var(--u) * 1.4),
+    rgba(255, 255, 255, 0.16) calc(var(--u) * 1.4) calc(var(--u) * 2.4),
+    var(--tray) calc(var(--u) * 2.4) calc(var(--u) * 15.4),
+    var(--tray-edge) calc(var(--u) * 15.4) calc(var(--u) * 16),
+    rgba(255, 255, 255, 0.3) calc(var(--u) * 16)
+  );
+  box-shadow: inset 0 0 0 1px rgba(30, 28, 24, 0.22);
+}
+
+/* Hinge wall: clear plastic over the J-card spine, the tray edge behind it, the hinge knuckles at the back */
+.kassette__face--spine {
+  top: 0;
+  left: calc(var(--u) * -17);
+  width: calc(var(--u) * 17);
+  height: calc(var(--u) * 110);
+  transform-origin: right center;
+  transform: rotateY(-90deg);
+  border-radius: calc(var(--u) * 1);
+  background:
+    linear-gradient(90deg, var(--tray-deep) 0, var(--tray) calc(var(--u) * 3.4), transparent calc(var(--u) * 3.4)),
+    rgba(236, 233, 226, 0.4);
+  box-shadow:
+    inset 0 0 0 1px rgba(30, 28, 24, 0.3),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.5);
+}
+
+/* Lit from the left: the hinge wall is the brightest plane of the case */
+.kassette__face--spine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.04) 40%, rgba(255, 255, 255, 0.1));
+}
+
+.kassette__spine-card {
+  position: absolute;
+  top: calc(var(--u) * 4.5);
+  right: calc(var(--u) * 1);
+  width: calc(var(--u) * 12.5);
+  height: calc(var(--u) * 101);
+  overflow: hidden;
+  background: #0c0c0d;
+}
+
+/* The fold: the card turns the corner from the front, catching a line of light */
+.kassette__spine-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(270deg, rgba(255, 255, 255, 0.26), rgba(255, 255, 255, 0) calc(var(--u) * 0.7)),
+    linear-gradient(90deg, rgba(0, 0, 0, 0.35), transparent calc(var(--u) * 1.2));
+}
+
+.kassette__spine-print {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 2.2);
+  width: calc(var(--u) * 101);
+  height: calc(var(--u) * 12.5);
+  padding: 0 calc(var(--u) * 4);
+  transform-origin: 0 0;
+  transform: translateY(calc(var(--u) * 101)) rotate(-90deg);
+  color: #fff;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 72%;
+  font-weight: 800;
+  font-size: calc(var(--u) * 5.4);
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.kassette__spine-num {
+  flex: none;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 1.1);
+  border: calc(var(--u) * 0.35) solid #2aa0e4;
+  border-radius: 999px;
+  color: #2aa0e4;
+  font-stretch: 85%;
+  font-weight: 600;
+  font-size: calc(var(--u) * 3.4);
+}
+
+.kassette__spine-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: calc(var(--u) * 4.4);
+}
+
+.kassette__knuckle {
+  position: absolute;
+  left: calc(var(--u) * 0.6);
+  z-index: 1;
+  width: calc(var(--u) * 3.2);
+  height: calc(var(--u) * 6);
+  border-radius: calc(var(--u) * 1);
+  background: linear-gradient(90deg, rgba(30, 28, 24, 0.18), rgba(255, 255, 255, 0.7) 45%, rgba(255, 255, 255, 0.3));
+  box-shadow: inset 0 0 0 1px rgba(30, 28, 24, 0.2);
+}
+
+.kassette__knuckle[data-at="top"] {
+  top: calc(var(--u) * 1.2);
+}
+
+.kassette__knuckle[data-at="bottom"] {
+  bottom: calc(var(--u) * 1.2);
+}
+
+/* Lid front: clear, with a frosted step where lid meets base */
+/* The card is its own plane just behind the lid front. Painted flat into the lid, Chrome culls it once the case is
+   partly off-screen to the left. */
+.kassette__lid {
+  inset: 0;
+  transform-style: preserve-3d;
+  border-radius: calc(var(--u) * 1.3);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow:
+    inset 0 0 0 1px rgba(30, 28, 24, 0.32),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.6),
+    inset 0 0 0 calc(var(--u) * 0.6) rgba(255, 255, 255, 0.1);
+}
+
+.kassette__lid::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--u) * 1.1);
+  border-radius: calc(var(--u) * 0.6);
+  box-shadow:
+    0 0 0 calc(var(--u) * 0.3) rgba(255, 255, 255, 0.28),
+    0 0 0 calc(var(--u) * 0.3 + 1px) rgba(30, 28, 24, 0.12);
+}
+
+/* Reflections sit on the lid, over the card */
+.kassette__glare {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.kassette__glare::before {
+  content: "";
+  position: absolute;
+  inset: 0 -12%;
+  background:
+    linear-gradient(
+      108deg,
+      rgba(255, 255, 255, 0.16) 0%,
+      rgba(255, 255, 255, 0.05) 24%,
+      transparent 24.4%,
+      transparent 62%,
+      rgba(255, 255, 255, 0.05) 62.4%,
+      rgba(255, 255, 255, 0.05) 68%,
+      transparent 68.4%
+    ),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.1), transparent 10%);
+  transform: translateX(calc(var(--k-tilt-x, 0) * -5%));
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The J-card under the lid: from the hinge wall across, with a hair of clear plastic on every other side */
+.kassette__jcard {
+  position: absolute;
+  top: calc(var(--u) * 4.5);
+  left: calc(var(--u) * 1.3);
+  width: calc(var(--u) * 64);
+  height: calc(var(--u) * 101);
+  overflow: hidden;
+  transform: translateZ(calc(var(--u) * -0.4));
+  background: #0c0c0d;
+  color: #fff;
+}
+
+/* Paper: a barely visible grain, the rim's shade on the lit edges, the fold catching light on the left */
+.kassette__jcard::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(90deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) calc(var(--u) * 0.6)),
+    var(--k-noise, none),
+    linear-gradient(rgba(255, 244, 228, 0.035), rgba(255, 244, 228, 0.035));
+  box-shadow:
+    inset calc(var(--u) * 0.25) calc(var(--u) * 0.35) calc(var(--u) * 0.7) rgba(0, 0, 0, 0.4),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35);
+}
+
+.kassette__print-card {
+  position: absolute;
+  inset: 0;
+  background: #0c0c0d;
+}
+
+.kassette__crop {
+  position: absolute;
+  overflow: hidden;
+}
+
+.kassette__crop img {
+  position: absolute;
+  display: block;
+  max-width: none;
+}
+
+/* Printed stand-in when the cover has no number circle to borrow */
+.kassette__circle {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  border: calc(var(--u) * 0.4) solid #2aa0e4;
+  border-radius: 50%;
+  color: #2aa0e4;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 85%;
+  font-weight: 600;
+  font-size: calc(var(--u) * 3.4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Unrecognised layout: a printed band over the whole cover */
+.kassette__plain-band {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 1.2);
+  padding: calc(var(--u) * 3.2);
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 72%;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.kassette__plain-band .kassette__logo {
+  font-size: calc(var(--u) * 9);
+}
+
+.kassette__plain-title {
+  font-size: calc(var(--u) * 5.6);
+  text-wrap: balance;
+}
+
+.kassette__plain-art {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+}
+
+.kassette__logo {
+  white-space: nowrap;
+}
+
+.kassette__q-red {
+  color: #e2261c;
+}
+
+.kassette__q-blue {
+  color: #2aa0e4;
+}
+
+/* Loading and error: the question marks on a blank card, the status below them */
+.kassette__print-card[data-empty] {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(var(--u) * 6);
+  padding: calc(var(--u) * 4);
+  text-align: center;
+}
+
+.kassette__status-title {
+  margin: 0;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 72%;
+  font-weight: 800;
+  font-size: calc(var(--u) * 6);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.kassette__note {
+  margin: calc(var(--u) * 1.6) 0 0;
+  font-size: max(13px, calc(var(--u) * 2.8));
+  line-height: 1.3;
+  color: rgba(255, 255, 255, 0.66);
+}
+
+.kassette__marks {
+  display: flex;
+  gap: 0.03em;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 72%;
+  font-weight: 800;
+  font-size: calc(var(--u) * 24);
+  line-height: 1;
+}
+
+.kassette__marks span:nth-child(1) {
+  color: #f4f1ea;
+}
+.kassette__marks span:nth-child(2) {
+  color: #e2261c;
+}
+.kassette__marks span:nth-child(3) {
+  color: #2aa0e4;
+}
+
+[data-state="loading"] .kassette__marks span {
+  animation: kassette-mark 1.2s ease-in-out infinite alternate;
+}
+[data-state="loading"] .kassette__marks span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+[data-state="loading"] .kassette__marks span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+[data-state="error"] .kassette__marks {
+  opacity: 0.35;
+}
+
+@keyframes kassette-mark {
   from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
+    opacity: 1;
   }
   to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
+    opacity: 0.3;
   }
 }
 
-@keyframes dropdown-out {
+/* ───── The tape: satin shell drawn landscape, stood upright ───── */
+
+.kassette__tape {
+  --t-hi: #3d3c39;
+  --t-mid: #2c2b29;
+  --t-lo: #222120;
+  --t-field: #282725;
+  --t-field-edge: rgba(0, 0, 0, 0.5);
+  --t-field-lip: rgba(255, 255, 255, 0.09);
+  --t-head: #312f2d;
+  --t-recess: #1e1d1b;
+  --t-hub: #171615;
+  --t-print: #ebe7df;
+  --t-wall-lip: #4a4945;
+}
+
+.kassette__tape[data-shell="cream"] {
+  --t-hi: #f7eec4;
+  --t-mid: #eee1a6;
+  --t-lo: #e0d18f;
+  --t-field: #ebdd9f;
+  --t-field-edge: rgba(110, 85, 20, 0.32);
+  --t-field-lip: rgba(255, 255, 255, 0.5);
+  --t-head: #e9db9b;
+  --t-recess: #dccc86;
+  --t-hub: #f7f0d6;
+  --t-print: #2a251a;
+  --t-wall-lip: #fbf5d8;
+}
+
+.kassette__tape[data-shell="paper"] {
+  --t-print: #241f17;
+}
+
+/*
+ * The shell's left and top walls, running from the face's edge down to the base the camera sees. Flat shapes, not 3D
+ * faces: the tape never turns toward the camera, and a 3D tape costs a sorted layer per spinning hub.
+ */
+.kassette__twall {
+  position: absolute;
+  --seam: linear-gradient(
+    var(--dir),
+    var(--t-lo),
+    var(--t-mid) 46%,
+    rgba(0, 0, 0, 0.45) 48% 51%,
+    var(--t-mid) 53%,
+    var(--t-hi) calc(100% - var(--u) * 0.5),
+    var(--t-wall-lip) calc(100% - var(--u) * 0.5)
+  );
+  background: var(--seam);
+}
+
+.kassette__twall--left {
+  --dir: 90deg;
+  top: calc(var(--u) * var(--by));
+  left: calc(var(--u) * var(--bx));
+  width: calc(var(--u) * -1 * var(--bx));
+  height: calc(var(--u) * (var(--h) - var(--by)));
+  clip-path: polygon(
+    0 calc(var(--u) * 1.6),
+    100% calc(var(--u) * (1.6 - var(--by))),
+    100% calc(100% - var(--u) * 1.6),
+    0 calc(var(--u) * (var(--bh) - 1.6))
+  );
+}
+
+.kassette__twall--top {
+  --dir: 180deg;
+  top: calc(var(--u) * var(--by));
+  left: calc(var(--u) * var(--bx));
+  width: calc(var(--u) * (var(--w) - var(--bx)));
+  height: calc(var(--u) * -1 * var(--by));
+  clip-path: polygon(
+    calc(var(--u) * 1.6) 0,
+    calc(var(--u) * (var(--bw) - 1.6)) 0,
+    calc(100% - var(--u) * 1.6) 100%,
+    calc(var(--u) * (1.6 - var(--bx))) 100%
+  );
+}
+
+/* Drawn landscape, laid upright with the label edge to the right */
+.kassette__tape-face {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--u) * 100.4);
+  height: calc(var(--u) * 63.8);
+  transform-origin: 0 0;
+  transform: translateX(calc(var(--u) * 63.8)) rotate(90deg);
+}
+
+.kassette__shell {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.kassette__stop-hi {
+  stop-color: var(--t-hi);
+}
+.kassette__stop-mid {
+  stop-color: var(--t-mid);
+}
+.kassette__stop-lo {
+  stop-color: var(--t-lo);
+}
+
+.kassette__s-field {
+  fill: var(--t-field);
+}
+.kassette__s-paper {
+  fill: #efe3bb;
+  stroke: rgba(120, 90, 40, 0.45);
+  stroke-width: 0.2;
+}
+.kassette__s-field-edge {
+  fill: none;
+  stroke: var(--t-field-edge);
+  stroke-width: 0.35;
+}
+.kassette__s-field-lip {
+  fill: none;
+  stroke: var(--t-field-lip);
+  stroke-width: 0.25;
+  transform: translate(0.2px, 0.2px);
+}
+.kassette__s-head {
+  fill: var(--t-head);
+  stroke: rgba(0, 0, 0, 0.32);
+  stroke-width: 0.22;
+}
+.kassette__s-head-lit {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.16);
+  stroke-width: 0.3;
+}
+.kassette__s-slot-hole {
+  fill: #0e0d0c;
+}
+.kassette__s-tape {
+  fill: #4a2d1b;
+}
+.kassette__s-recess {
+  fill: var(--t-recess);
+}
+.kassette__s-recess-edge {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 0.35;
+}
+.kassette__s-pit {
+  fill: #16120f;
+}
+.kassette__s-screw-pit {
+  fill: rgba(0, 0, 0, 0.55);
+}
+.kassette__s-cross {
+  stroke: #33312d;
+  stroke-width: 0.26;
+  stroke-linecap: round;
+}
+.kassette__s-pack {
+  fill: #4b2e1c;
+  stroke: rgba(255, 214, 170, 0.22);
+  stroke-width: 0.25;
+}
+.kassette__s-wind {
+  fill: none;
+  stroke: rgba(0, 0, 0, 0.22);
+  stroke-width: 0.14;
+}
+.kassette__s-glass {
+  fill: rgba(255, 255, 255, 0.07);
+  stroke: rgba(255, 255, 255, 0.4);
+  stroke-width: 0.22;
+}
+.kassette__s-glint {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 0.28;
+  stroke-linecap: round;
+}
+.kassette__s-tick {
+  stroke: var(--t-print);
+  stroke-width: 0.16;
+  opacity: 0.75;
+}
+.kassette__s-scale {
+  fill: var(--t-print);
+  opacity: 0.85;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 80%;
+  font-weight: 600;
+  font-size: 1.4px;
+}
+.kassette__s-hub {
+  fill: var(--t-hub);
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 0.15;
+}
+
+.kassette__hub {
+  position: absolute;
+  width: calc(var(--u) * 10);
+  height: calc(var(--u) * 10);
+  overflow: visible;
+}
+
+/* Printing, positioned in millimetres on the landscape face; a touch of ink spread */
+
+.kassette__print {
+  position: absolute;
+  inset: 0;
+  color: var(--t-print);
+  opacity: 0.94;
+  font-family: "Archivo", system-ui, sans-serif;
+  font-stretch: 75%;
+  line-height: 1.05;
+  text-shadow: 0 0 calc(var(--u) * 0.12) currentColor;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.kassette__print > * {
+  position: absolute;
+}
+
+.kassette__ptitle {
+  display: flex;
+  flex-direction: column;
+  gap: calc(var(--u) * 0.6);
+}
+
+.kassette__ptitle b {
+  font-weight: 800;
+}
+
+.kassette__ptitle span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font-weight: 700;
+}
+
+.kassette__europa {
+  padding: calc(var(--u) * 0.35) calc(var(--u) * 0.55) calc(var(--u) * 0.25);
+  border: calc(var(--u) * 0.3) solid currentColor;
+  font-stretch: 70%;
+  font-weight: 800;
+  font-size: calc(var(--u) * 1.7);
+  line-height: 1;
+}
+
+.kassette__side {
+  font-size: calc(var(--u) * 1.8);
+  font-weight: 500;
+}
+
+.kassette__side b {
+  display: block;
+  font-size: calc(var(--u) * 3.4);
+  font-weight: 700;
+  line-height: 1;
+}
+
+.kassette__stereo {
+  font-weight: 800;
+  font-size: calc(var(--u) * 2.4);
+  text-align: right;
+}
+
+.kassette__stereo small {
+  display: block;
+  margin-top: calc(var(--u) * 0.5);
+  font-size: calc(var(--u) * 1.5);
+  font-weight: 500;
+}
+
+.kassette__legal {
+  width: calc(var(--u) * 40);
+  font-size: calc(var(--u) * 1.05);
+  line-height: 1.3;
+  opacity: 0.75;
+}
+
+.kassette__studio {
+  font-size: calc(var(--u) * 1.9);
+  font-weight: 500;
+}
+
+[data-style="modern"] .kassette__ptitle {
+  top: calc(var(--u) * 5);
+  left: calc(var(--u) * 7.5);
+  width: calc(var(--u) * 58);
+}
+[data-style="modern"] .kassette__ptitle b {
+  font-size: calc(var(--u) * 4.4);
+}
+[data-style="modern"] .kassette__ptitle span {
+  font-size: calc(var(--u) * 2.7);
+}
+[data-style="modern"] .kassette__stereo {
+  top: calc(var(--u) * 5.4);
+  right: calc(var(--u) * 7.5);
+}
+[data-style="modern"] .kassette__europa {
+  top: calc(var(--u) * 42.2);
+  left: calc(var(--u) * 7.5);
+}
+[data-style="modern"] .kassette__side {
+  top: calc(var(--u) * 41.2);
+  left: calc(var(--u) * 18.5);
+}
+[data-style="modern"] .kassette__legal {
+  top: calc(var(--u) * 41.8);
+  left: calc(var(--u) * 28);
+}
+
+[data-style="classic"] .kassette__europa {
+  top: calc(var(--u) * 5.6);
+  left: calc(var(--u) * 7.5);
+}
+[data-style="classic"] .kassette__side {
+  top: calc(var(--u) * 4.8);
+  left: calc(var(--u) * 18.5);
+}
+[data-style="classic"] .kassette__ptitle {
+  top: calc(var(--u) * 5.2);
+  left: calc(var(--u) * 29);
+  width: calc(var(--u) * 60);
+}
+[data-style="classic"] .kassette__ptitle b {
+  font-size: calc(var(--u) * 2.9);
+}
+[data-style="classic"] .kassette__ptitle span {
+  font-size: calc(var(--u) * 2.7);
+  font-weight: 800;
+}
+[data-style="classic"] .kassette__studio {
+  top: calc(var(--u) * 43);
+  left: calc(var(--u) * 7.5);
+}
+[data-style="classic"] .kassette__stereo {
+  top: calc(var(--u) * 42.6);
+  right: calc(var(--u) * 7.5);
+  font-size: calc(var(--u) * 2.6);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kassette__glare::before {
+    transition: none;
+  }
+}
+
+/* ───── Caption: the episode in plain type, under the objects ───── */
+
+.kassette__caption {
+  flex: none;
+  display: grid;
+  height: 48px;
+  padding: 0 20px;
+}
+
+.kassette__caption-text {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 2px;
+  min-width: 0;
+  text-align: center;
+  animation: kassette-caption 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.kassette__caption-title {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.kassette__caption-meta {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--k-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes kassette-caption {
   from {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-}
-
-.animate-dropdown-in {
-  animation: dropdown-in 160ms ease-out;
-}
-
-.animate-dropdown-out {
-  animation: dropdown-out 120ms ease-in;
-}
-
-@keyframes accordion-down {
-  from {
-    height: 0;
-    opacity: 0;
-  }
-  to {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-}
-
-@keyframes accordion-up {
-  from {
-    height: var(--radix-accordion-content-height);
-    opacity: 1;
-  }
-  to {
-    height: 0;
     opacity: 0;
   }
 }
 
-.animate-accordion-down {
-  animation: accordion-down 240ms ease-out;
+/* ───── Controls: flat and quiet ───── */
+
+.kassette__controls {
+  position: relative;
+  flex: none;
+  display: grid;
+  gap: 10px;
+  width: min(100%, 520px);
+  margin: 0 auto;
+  padding: 4px max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px))
+    max(16px, env(safe-area-inset-left, 0px));
 }
 
-.animate-accordion-up {
-  animation: accordion-up 200ms ease-in;
+/* CC BY 4.0 attribution for the episode list */
+.kassette__credit {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 6px);
+  right: max(12px, env(safe-area-inset-right, 0px));
+  font-size: 11px;
+  color: var(--k-ink-soft);
+  text-decoration: none;
+  opacity: 0.7;
+}
+
+@media (hover: hover) {
+  .kassette__credit:hover {
+    opacity: 1;
+    text-decoration: underline;
+  }
+}
+
+.kassette__notice {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  translate: -50% 0;
+  width: max-content;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: var(--k-ink);
+  color: #f4f1ea;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.kassette__era {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kassette__segments {
+  --k-i: 0;
+  position: relative;
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  height: 44px;
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--k-fill);
+}
+
+.kassette__segments[data-age="old"] {
+  --k-i: 1;
+}
+.kassette__segments[data-age="medium"] {
+  --k-i: 2;
+}
+.kassette__segments[data-age="new"] {
+  --k-i: 3;
+}
+
+.kassette__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / 4);
+  border-radius: 9px;
+  background: var(--k-ink);
+  transform: translateX(calc(var(--k-i) * 100%));
+  transition:
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 150ms ease-out;
+}
+
+.kassette__segments:not([data-age]) .kassette__thumb {
+  opacity: 0;
+  transition: none;
+}
+
+.kassette__segment {
+  position: relative;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--k-ink-soft);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: color 150ms ease-out;
+}
+
+.kassette__segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.kassette__segment:has(input:checked) {
+  color: #f4f1ea;
+}
+
+.kassette__segment:has(input:focus-visible) {
+  outline: 2px solid var(--k-ink);
+  outline-offset: 2px;
+  border-radius: 9px;
+}
+
+.kassette__era:disabled .kassette__segment {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (hover: hover) {
+  .kassette__era:not(:disabled) .kassette__segment:not(:has(input:checked)):hover {
+    color: var(--k-ink);
+  }
+}
+
+.kassette__keys {
+  display: grid;
+  grid-template-columns: 64px 1fr 64px;
+  gap: 10px;
+}
+
+.kassette__btn {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 56px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition:
+    transform 120ms ease-out,
+    background-color 150ms ease-out,
+    opacity 150ms ease-out;
+}
+
+.kassette__btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.kassette__btn--quiet {
+  padding: 0;
+  background: var(--k-fill);
+  color: var(--k-ink);
+}
+
+.kassette__btn-caption {
+  font-size: 12px;
+  line-height: 1;
+}
+
+.kassette__btn--primary {
+  background: var(--k-red);
+  color: var(--k-on-red);
+  font-size: 18px;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+
+.kassette__btn:active:not(:disabled),
+.kassette__btn[data-pressed]:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.kassette__btn--primary:active:not(:disabled),
+.kassette__btn--primary[data-pressed]:not(:disabled) {
+  background: var(--k-red-down);
+}
+
+.kassette__btn:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.kassette__btn:focus-visible {
+  outline: 2px solid var(--k-ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .kassette__btn--quiet:hover:not(:disabled) {
+    background: var(--k-fill-hover);
+  }
+  .kassette__btn--primary:hover:not(:disabled):not(:active) {
+    background: var(--k-red-hover);
+  }
+}
+
+@media (min-width: 720px) and (min-height: 640px) {
+  .kassette__controls {
+    padding-bottom: max(32px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .kassette__stage {
+    padding: 8px 32px 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kassette__thumb,
+  .kassette__btn,
+  .kassette__segment {
+    transition: none;
+  }
+
+  .kassette__unit .kassette__hub {
+    animation: none !important;
+  }
+
+  [data-state="loading"] .kassette__marks span {
+    animation-duration: 2.4s;
+  }
 }

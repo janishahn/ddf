@@ -17,14 +17,6 @@ export type RandomAlbumResponse = {
   runtime_str: string | null;
 };
 
-export type CatalogStatus = {
-  state: "idle" | "running" | "error";
-  processed: number;
-  target: number;
-  last_album_count: number;
-  reason: string | null;
-};
-
 export async function fetchRandomAlbum(
   age: AgeBucket | undefined,
   reroll: boolean,
@@ -53,26 +45,4 @@ export async function fetchRandomAlbum(
   }
 
   return payload as RandomAlbumResponse;
-}
-
-export async function fetchCatalogStatus(): Promise<CatalogStatus> {
-  const response = await fetch("/api/admin/catalog/status", {
-    cache: "no-store",
-  });
-
-  if (!response.ok) {
-    throw new Error("status_failed");
-  }
-
-  return (await response.json()) as CatalogStatus;
-}
-
-export async function refreshCatalog(): Promise<void> {
-  const response = await fetch("/api/admin/catalog/refresh", {
-    method: "POST",
-  });
-
-  if (!response.ok) {
-    throw new Error("refresh_failed");
-  }
 }
