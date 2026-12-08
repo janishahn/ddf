@@ -441,11 +441,10 @@ export default function App() {
       <div className="kassette__caption">
         {current && (
           <div className="kassette__caption-text" key={current.key}>
-            <h1 className="kassette__caption-title">{fullTitle(current.title)}</h1>
-            <p className="kassette__caption-meta">
-              {current.number && <>Folge {current.number} · </>}
-              {current.res.album.year}
-            </p>
+            {/* The J-card already prints the title */}
+            <h1 className="kassette__sr">{fullTitle(current.title)}</h1>
+            {current.number && <p className="kassette__caption-title">Folge {current.number}</p>}
+            <p className="kassette__caption-meta">Released {current.res.album.year}</p>
           </div>
         )}
       </div>
